@@ -11,7 +11,6 @@ st.set_page_config(page_title="نظام الإنذار التلقائي للغا
 st.title("🚨 نظام الكشف التلقائي والعزل الذكي لتسربات الغاز - السانيا (وهران)")
 st.markdown("يقوم النظام بمراقبة ضغط الشبكة **تلقائياً**؛ وبمجرد رصد هبوط مفاجئ في الضغط، يحدد مكان التسرب والصمامات الواجب غلقها فوراً.")
 
-# 1. تحميل خريطة بلدية السانيا وتحويلها لشبكة غاز وصمامات
 @st.cache_resource
 def load_es_senia_network():
     center_point = (35.6478, -0.6240)
@@ -22,7 +21,6 @@ def load_es_senia_network():
         G.nodes[node]['valve_id'] = f"V-{str(node)[-4:]}"
     return G
 
-# 2. خوارزمية العزل الذكي
 def isolate_leak(G, leak_edge, broken_valves=set()):
     u, v = leak_edge[0], leak_edge[1]
     valves_to_close = set()
@@ -51,11 +49,9 @@ with st.spinner("جاري فحص مستشعرات الضغط في شبكة بل�
 
 all_edges = list(G.edges(data=True))
 
-# 3. الكشف التلقائي عن التسرب عند فتح التطبيق (أو عند الضغط على فحص جديد)
 if "detected_leak" not in st.session_state:
     st.session_state.detected_leak = random.choice(all_edges)
 
-# زر في الأعلى لمحاكاة رصد تسرب تلقائي جديد أمام أستاذكِ
 if st.button("📡 فحص تلقائي جديد للشبكة (محاكاة إنذار مستشعر جديد)"):
     st.session_state.detected_leak = random.choice(all_edges)
 
@@ -64,13 +60,10 @@ street_name = data_leak.get('name', 'شارع فرعي - السانيا')
 if isinstance(street_name, list):
     street_name = street_name[0]
 
-# إظهار الإنذار الأحمر تلقائياً
 st.error(f"🚨 **تنبيه طارئ تلقائي!** تم رصد هبوط حاد في ضغط الغاز (0.8 Bar) في: **{street_name}** | رمز الأنبوب: `{str(u_leak)[-3:]}-{str(v_leak)[-3:]}`")
 
-# تشغيل خوارزمية العزل تلقائياً
 valves_to_close, isolated_edges = isolate_leak(G, (u_leak, v_leak))
 
-# خيار ذكي في حال وجد العامل صماماً عالقاً
 broken_selected = st.multiselect(
     "⚠️ في حال وجود صمام عالق/معطل في الميدان، حدده هنا لإعادة حساب خطة العزل فوراً:",
     options=list(valves_to_close),
@@ -80,32 +73,27 @@ broken_selected = st.multiselect(
 if broken_selected:
     valves_to_close, isolated_edges = isolate_leak(G, (u_leak, v_leak), set(broken_selected))
 
-# مؤشرات الحالة الفورية
 col1, col2, col3 = st.columns(3)
 col1.metric("🔴 الأنابيب المعزولة", f"{len(isolated_edges)} أنبوب")
 col2.metric("🟠 الصمامات المطلوب غلقها", f"{len(valves_to_close)} صمام")
 col3.metric("🟢 الأنابيب الآمنة", f"{G.number_of_edges() - len(isolated_edges)} أنبوب")
 
-# 4. رسم الخريطة والتمركز تلقائياً فوق مكان التسرب
 leak_lat = (G.nodes[u_leak]['y'] + G.nodes[v_leak]['y']) / 2
 leak_lon = (G.nodes[u_leak]['x'] + G.nodes[v_leak]['x']) / 2
-m = folium.Map(location=[leak_lat, leak_lon], zoom_start=17, tiles="CartoDB positron")
+m = folium.Map(location=[leak_lat, leak_lon], zoom_start=17, tiles="OpenStreetMap")
 
-# رسم الأنابيب
 for u, v, data in G.edges(data=True):
     edge_key = tuple(sorted((u, v)))
     coords = [(lat, lon) for lon, lat in data['geometry'].coords] if 'geometry' in data else [(G.nodes[u]['y'], G.nodes[u]['x']), (G.nodes[v]['y'], G.nodes[v]['x'])]
     is_isolated = edge_key in isolated_edges
     folium.PolyLine(coords, color="#E63946" if is_isolated else "#2A9D8F", weight=6 if is_isolated else 3, opacity=0.85).add_to(m)
 
-# علامة حمراء بارزة في نقطة التسرب المكتشفة تلقائياً
 folium.Marker(
     location=[leak_lat, leak_lon],
     popup=f"🚨 مصدر التسرب: {street_name}",
     icon=folium.Icon(color="red", icon="exclamation-sign")
 ).add_to(m)
 
-# رسم الصمامات المطلوب غلقها باللون البرتقالي مع رابط GPS
 for v_node in valves_to_close:
     lat, lon = G.nodes[v_node]['y'], G.nodes[v_node]['x']
     v_id = G.nodes[v_node]['valve_id']
@@ -124,7 +112,6 @@ for v_node in valves_to_close:
 
 st_folium(m, width=1100, height=500)
 
-# خطة التدخل الميداني للعمال
 st.subheader("📋 أوامر التدخل الميداني الفورية للعمال")
 for v_node in valves_to_close:
     lat, lon = G.nodes[v_node]['y'], G.nodes[v_node]['x']
